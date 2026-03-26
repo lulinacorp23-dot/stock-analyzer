@@ -1,0 +1,772 @@
+<!DOCTYPE html>
+<html lang="zh-TW">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>AI 股票分析</title>
+<link href="https://fonts.googleapis.com/css2?family=Syne:wght@400;600;700;800&family=DM+Mono:wght@300;400;500&display=swap" rel="stylesheet">
+<style>
+  :root {
+    --bg: #0a0a0f;
+    --surface: #13131a;
+    --surface2: #1c1c27;
+    --border: #2a2a3d;
+    --accent: #7c6af7;
+    --accent2: #4fffb0;
+    --danger: #ff5e7d;
+    --warn: #ffbb3a;
+    --text: #e8e8f0;
+    --muted: #6b6b88;
+    --font-head: 'Syne', sans-serif;
+    --font-mono: 'DM Mono', monospace;
+  }
+
+  * { margin: 0; padding: 0; box-sizing: border-box; }
+
+  body {
+    background: var(--bg);
+    color: var(--text);
+    font-family: var(--font-mono);
+    min-height: 100vh;
+    overflow-x: hidden;
+  }
+
+  body::before {
+    content: '';
+    position: fixed;
+    inset: 0;
+    background-image:
+      linear-gradient(rgba(124,106,247,0.04) 1px, transparent 1px),
+      linear-gradient(90deg, rgba(124,106,247,0.04) 1px, transparent 1px);
+    background-size: 40px 40px;
+    pointer-events: none;
+    z-index: 0;
+  }
+
+  .container {
+    max-width: 860px;
+    margin: 0 auto;
+    padding: 48px 24px;
+    position: relative;
+    z-index: 1;
+  }
+
+  .header {
+    text-align: center;
+    margin-bottom: 52px;
+    animation: fadeDown 0.6s ease both;
+  }
+
+  .badge {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    background: rgba(79,255,176,0.1);
+    border: 1px solid rgba(79,255,176,0.25);
+    border-radius: 999px;
+    padding: 5px 14px;
+    font-size: 11px;
+    color: var(--accent2);
+    letter-spacing: 0.1em;
+    text-transform: uppercase;
+    margin-bottom: 20px;
+  }
+
+  .badge::before {
+    content: '';
+    width: 6px; height: 6px;
+    border-radius: 50%;
+    background: var(--accent2);
+    box-shadow: 0 0 8px var(--accent2);
+    animation: pulse 2s infinite;
+  }
+
+  h1 {
+    font-family: var(--font-head);
+    font-size: clamp(32px, 6vw, 54px);
+    font-weight: 800;
+    line-height: 1.1;
+    letter-spacing: -0.02em;
+    color: #fff;
+  }
+
+  h1 span {
+    background: linear-gradient(135deg, var(--accent), var(--accent2));
+    -webkit-background-clip: text;
+    -webkit-text-fill-color: transparent;
+  }
+
+  .subtitle {
+    margin-top: 12px;
+    color: var(--muted);
+    font-size: 14px;
+    letter-spacing: 0.02em;
+  }
+
+  .free-tag {
+    display: inline-block;
+    background: rgba(79,255,176,0.15);
+    color: var(--accent2);
+    border: 1px solid rgba(79,255,176,0.3);
+    border-radius: 6px;
+    padding: 2px 8px;
+    font-size: 11px;
+    font-weight: 600;
+    margin-left: 6px;
+    vertical-align: middle;
+  }
+
+  .panel {
+    background: var(--surface);
+    border: 1px solid var(--border);
+    border-radius: 16px;
+    padding: 32px;
+    margin-bottom: 24px;
+    animation: fadeUp 0.6s ease 0.1s both;
+  }
+
+  .field-label {
+    font-size: 11px;
+    text-transform: uppercase;
+    letter-spacing: 0.12em;
+    color: var(--muted);
+    margin-bottom: 8px;
+  }
+
+  .input-row {
+    display: flex;
+    gap: 12px;
+    margin-bottom: 20px;
+    flex-wrap: wrap;
+  }
+
+  input[type="text"], input[type="password"] {
+    background: var(--surface2);
+    border: 1px solid var(--border);
+    border-radius: 10px;
+    color: var(--text);
+    font-family: var(--font-mono);
+    font-size: 14px;
+    padding: 12px 16px;
+    outline: none;
+    transition: border-color 0.2s, box-shadow 0.2s;
+    width: 100%;
+  }
+
+  input:focus {
+    border-color: var(--accent);
+    box-shadow: 0 0 0 3px rgba(124,106,247,0.15);
+  }
+
+  .input-group { flex: 1; min-width: 160px; }
+  .input-group.wide { flex: 2; min-width: 240px; }
+
+  .chips {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 8px;
+    margin-bottom: 24px;
+  }
+
+  .chip {
+    background: var(--surface2);
+    border: 1px solid var(--border);
+    border-radius: 8px;
+    padding: 6px 14px;
+    font-size: 12px;
+    font-family: var(--font-mono);
+    color: var(--muted);
+    cursor: pointer;
+    transition: all 0.15s;
+    letter-spacing: 0.05em;
+  }
+
+  .chip:hover {
+    border-color: var(--accent);
+    color: var(--accent);
+    background: rgba(124,106,247,0.08);
+  }
+
+  .chip.active {
+    border-color: var(--accent);
+    color: var(--accent);
+    background: rgba(124,106,247,0.15);
+  }
+
+  .btn-analyze {
+    width: 100%;
+    padding: 16px;
+    border-radius: 12px;
+    border: none;
+    background: linear-gradient(135deg, var(--accent), #9b8dfa);
+    color: #fff;
+    font-family: var(--font-head);
+    font-size: 16px;
+    font-weight: 700;
+    letter-spacing: 0.04em;
+    cursor: pointer;
+    transition: all 0.2s;
+    position: relative;
+    overflow: hidden;
+  }
+
+  .btn-analyze::after {
+    content: '';
+    position: absolute;
+    inset: 0;
+    background: linear-gradient(135deg, rgba(255,255,255,0.15), transparent);
+    opacity: 0;
+    transition: opacity 0.2s;
+  }
+
+  .btn-analyze:hover::after { opacity: 1; }
+  .btn-analyze:hover { transform: translateY(-1px); box-shadow: 0 8px 24px rgba(124,106,247,0.35); }
+  .btn-analyze:active { transform: translateY(0); }
+  .btn-analyze:disabled { opacity: 0.5; cursor: not-allowed; transform: none; box-shadow: none; }
+
+  .loading {
+    display: none;
+    text-align: center;
+    padding: 48px 24px;
+    animation: fadeUp 0.4s ease both;
+  }
+
+  .loading.show { display: block; }
+
+  .spinner {
+    width: 40px; height: 40px;
+    border: 3px solid var(--border);
+    border-top-color: var(--accent);
+    border-radius: 50%;
+    animation: spin 0.8s linear infinite;
+    margin: 0 auto 16px;
+  }
+
+  .loading-text {
+    color: var(--muted);
+    font-size: 13px;
+    letter-spacing: 0.05em;
+  }
+
+  .loading-steps {
+    display: flex;
+    flex-direction: column;
+    gap: 6px;
+    margin-top: 16px;
+    align-items: center;
+  }
+
+  .step-item {
+    font-size: 12px;
+    color: var(--muted);
+    opacity: 0;
+    animation: fadeIn 0.4s ease forwards;
+  }
+
+  .result {
+    display: none;
+    animation: fadeUp 0.5s ease both;
+  }
+
+  .result.show { display: block; }
+
+  .result-header {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    margin-bottom: 20px;
+    flex-wrap: wrap;
+    gap: 12px;
+  }
+
+  .ticker-display {
+    display: flex;
+    align-items: center;
+    gap: 12px;
+  }
+
+  .ticker-symbol {
+    font-family: var(--font-head);
+    font-size: 28px;
+    font-weight: 800;
+    color: #fff;
+  }
+
+  .signal-badge {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    padding: 6px 16px;
+    border-radius: 999px;
+    font-size: 13px;
+    font-weight: 600;
+    font-family: var(--font-head);
+    letter-spacing: 0.04em;
+    text-transform: uppercase;
+  }
+
+  .signal-buy { background: rgba(79,255,176,0.15); color: var(--accent2); border: 1px solid rgba(79,255,176,0.3); }
+  .signal-sell { background: rgba(255,94,125,0.15); color: var(--danger); border: 1px solid rgba(255,94,125,0.3); }
+  .signal-hold { background: rgba(255,187,58,0.15); color: var(--warn); border: 1px solid rgba(255,187,58,0.3); }
+
+  .scores-grid {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(140px, 1fr));
+    gap: 12px;
+    margin-bottom: 20px;
+  }
+
+  .score-card {
+    background: var(--surface);
+    border: 1px solid var(--border);
+    border-radius: 12px;
+    padding: 16px;
+    text-align: center;
+  }
+
+  .score-label {
+    font-size: 10px;
+    text-transform: uppercase;
+    letter-spacing: 0.12em;
+    color: var(--muted);
+    margin-bottom: 8px;
+  }
+
+  .score-value {
+    font-family: var(--font-head);
+    font-size: 26px;
+    font-weight: 800;
+    color: #fff;
+  }
+
+  .score-value.high { color: var(--accent2); }
+  .score-value.mid { color: var(--warn); }
+  .score-value.low { color: var(--danger); }
+
+  .analysis-grid {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: 16px;
+    margin-bottom: 16px;
+  }
+
+  @media (max-width: 600px) {
+    .analysis-grid { grid-template-columns: 1fr; }
+  }
+
+  .section-card {
+    background: var(--surface);
+    border: 1px solid var(--border);
+    border-radius: 12px;
+    padding: 20px;
+  }
+
+  .section-card.full { grid-column: 1 / -1; }
+
+  .section-title {
+    font-size: 11px;
+    text-transform: uppercase;
+    letter-spacing: 0.12em;
+    color: var(--accent);
+    margin-bottom: 12px;
+    display: flex;
+    align-items: center;
+    gap: 8px;
+  }
+
+  .section-title::after {
+    content: '';
+    flex: 1;
+    height: 1px;
+    background: var(--border);
+  }
+
+  .section-content {
+    font-size: 13px;
+    line-height: 1.7;
+    color: #c0c0d8;
+  }
+
+  .pro-con-list {
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+  }
+
+  .pro-item, .con-item {
+    display: flex;
+    gap: 8px;
+    font-size: 13px;
+    line-height: 1.5;
+    color: #c0c0d8;
+  }
+
+  .pro-item::before { content: '↑'; color: var(--accent2); font-weight: bold; flex-shrink: 0; }
+  .con-item::before { content: '↓'; color: var(--danger); font-weight: bold; flex-shrink: 0; }
+
+  .raw-analysis {
+    font-size: 13px;
+    line-height: 1.8;
+    color: #c0c0d8;
+    white-space: pre-wrap;
+  }
+
+  .error-box {
+    display: none;
+    background: rgba(255,94,125,0.08);
+    border: 1px solid rgba(255,94,125,0.3);
+    border-radius: 12px;
+    padding: 16px 20px;
+    color: var(--danger);
+    font-size: 13px;
+    margin-bottom: 16px;
+  }
+
+  .error-box.show { display: block; }
+
+  .footer {
+    text-align: center;
+    margin-top: 48px;
+    color: var(--muted);
+    font-size: 11px;
+    line-height: 1.8;
+    letter-spacing: 0.03em;
+  }
+
+  hr { border: none; border-top: 1px solid var(--border); margin: 20px 0; }
+
+  .key-toggle {
+    font-size: 11px;
+    color: var(--muted);
+    cursor: pointer;
+    text-decoration: underline;
+    margin-top: 6px;
+    display: inline-block;
+  }
+
+  .key-toggle:hover { color: var(--accent); }
+
+  .how-to {
+    background: rgba(79,255,176,0.05);
+    border: 1px solid rgba(79,255,176,0.15);
+    border-radius: 12px;
+    padding: 16px 20px;
+    margin-bottom: 12px;
+    font-size: 12px;
+    color: var(--muted);
+    line-height: 1.9;
+  }
+
+  .how-to a { color: var(--accent2); }
+
+  @keyframes fadeDown {
+    from { opacity: 0; transform: translateY(-16px); }
+    to { opacity: 1; transform: translateY(0); }
+  }
+  @keyframes fadeUp {
+    from { opacity: 0; transform: translateY(16px); }
+    to { opacity: 1; transform: translateY(0); }
+  }
+  @keyframes fadeIn { to { opacity: 1; } }
+  @keyframes spin { to { transform: rotate(360deg); } }
+  @keyframes pulse {
+    0%, 100% { opacity: 1; }
+    50% { opacity: 0.4; }
+  }
+</style>
+</head>
+<body>
+<div class="container">
+
+  <div class="header">
+    <div class="badge">Google Gemini · 完全免費</div>
+    <h1>秒懂任何<br><span>股票</span></h1>
+    <p class="subtitle">輸入股票代碼，AI 幫你深度分析基本面、技術面與風險</p>
+  </div>
+
+  <div class="panel">
+    <div style="margin-bottom: 20px;">
+      <div class="field-label">
+        Google Gemini API Key <span class="free-tag">免費</span>
+      </div>
+
+      <div class="how-to">
+        📌 <b>如何取得免費 Key：</b><br>
+        1. 前往 <a href="https://aistudio.google.com/app/apikey" target="_blank">aistudio.google.com/app/apikey</a><br>
+        2. 用 Google 帳號登入<br>
+        3. 點 <b>"Create API Key"</b> → 複製貼到下方 ✅
+      </div>
+
+      <div style="display:flex; gap:10px; align-items:center;">
+        <input type="password" id="apiKey" placeholder="AIza..." style="flex:1;">
+        <span class="key-toggle" onclick="toggleKeyVisibility()">顯示</span>
+      </div>
+    </div>
+
+    <hr>
+
+    <div class="field-label">股票代碼</div>
+    <div class="input-row">
+      <div class="input-group wide">
+        <input type="text" id="ticker" placeholder="例如：AAPL, TSLA, 0050.TW, 2330.TW" maxlength="20">
+      </div>
+    </div>
+
+    <div class="field-label">熱門股票快選</div>
+    <div class="chips">
+      <div class="chip" onclick="setTicker('AAPL')">AAPL</div>
+      <div class="chip" onclick="setTicker('NVDA')">NVDA</div>
+      <div class="chip" onclick="setTicker('TSLA')">TSLA</div>
+      <div class="chip" onclick="setTicker('MSFT')">MSFT</div>
+      <div class="chip" onclick="setTicker('GOOGL')">GOOGL</div>
+      <div class="chip" onclick="setTicker('META')">META</div>
+      <div class="chip" onclick="setTicker('AMZN')">AMZN</div>
+      <div class="chip" onclick="setTicker('2330.TW')">台積電 2330</div>
+      <div class="chip" onclick="setTicker('0050.TW')">元大50 0050</div>
+      <div class="chip" onclick="setTicker('JPM')">JPM</div>
+    </div>
+
+    <button class="btn-analyze" id="analyzeBtn" onclick="analyze()">
+      ⚡ 開始 AI 分析
+    </button>
+  </div>
+
+  <div class="error-box" id="errorBox"></div>
+  <div class="loading" id="loadingBox">
+    <div class="spinner"></div>
+    <div class="loading-text">AI 正在分析中...</div>
+    <div class="loading-steps" id="loadingSteps"></div>
+  </div>
+  <div class="result" id="resultBox"></div>
+
+  <div class="footer">
+    ⚠️ 本工具僅供教育與資訊參考用途，不構成任何投資建議。<br>
+    投資有風險，請在做出財務決策前諮詢專業顧問。
+  </div>
+
+</div>
+
+<script>
+let showingKey = false;
+function toggleKeyVisibility() {
+  showingKey = !showingKey;
+  document.getElementById('apiKey').type = showingKey ? 'text' : 'password';
+  document.querySelector('.key-toggle').textContent = showingKey ? '隱藏' : '顯示';
+}
+
+function setTicker(t) {
+  document.querySelectorAll('.chip').forEach(c => c.classList.remove('active'));
+  event.target.classList.add('active');
+  document.getElementById('ticker').value = t;
+}
+
+const loadingMessages = [
+  '讀取市場數據...','分析基本面指標...','評估技術面訊號...','計算風險評分...','生成投資洞察...'
+];
+
+function showLoadingStep(i) {
+  if (i >= loadingMessages.length) return;
+  const steps = document.getElementById('loadingSteps');
+  const el = document.createElement('div');
+  el.className = 'step-item';
+  el.style.animationDelay = (i * 0.5) + 's';
+  el.textContent = '→ ' + loadingMessages[i];
+  steps.appendChild(el);
+  setTimeout(() => showLoadingStep(i + 1), 500);
+}
+
+async function analyze() {
+  const apiKey = document.getElementById('apiKey').value.trim();
+  const ticker = document.getElementById('ticker').value.trim().toUpperCase();
+  const errorBox = document.getElementById('errorBox');
+  errorBox.className = 'error-box';
+
+  if (!apiKey || !apiKey.startsWith('AIza')) {
+    errorBox.textContent = '❌ 請輸入有效的 Gemini API Key（格式：AIza...）';
+    errorBox.className = 'error-box show';
+    return;
+  }
+  if (!ticker) {
+    errorBox.textContent = '❌ 請輸入股票代碼';
+    errorBox.className = 'error-box show';
+    return;
+  }
+
+  const btn = document.getElementById('analyzeBtn');
+  btn.disabled = true;
+  btn.textContent = '分析中...';
+  document.getElementById('loadingSteps').innerHTML = '';
+  document.getElementById('loadingBox').className = 'loading show';
+  document.getElementById('resultBox').className = 'result';
+  showLoadingStep(0);
+
+  const prompt = `你是一位專業的股票分析師。請對股票代碼「${ticker}」進行全面分析。
+
+請只回覆以下JSON格式，不要有任何其他文字、說明或markdown：
+
+{
+  "company": "公司全名",
+  "ticker": "${ticker}",
+  "signal": "BUY 或 SELL 或 HOLD",
+  "overall_score": 數字1-100,
+  "fundamental_score": 數字1-100,
+  "technical_score": 數字1-100,
+  "risk_score": 數字1-100,
+  "summary": "2-3句總結這家公司的投資價值",
+  "fundamentals": "基本面分析，150字以內",
+  "technicals": "技術面分析，100字以內",
+  "catalysts": ["利多因素1", "利多因素2", "利多因素3"],
+  "risks": ["風險因素1", "風險因素2", "風險因素3"],
+  "target_price": "目標價區間（如適用）",
+  "timeframe": "建議投資時間框架"
+}
+
+規則：signal必須是BUY、SELL、HOLD其中之一。所有分數為1-100整數。請用中文回覆。`;
+
+  try {
+    const response = await fetch(
+      `https://generativelanguage.googleapis.com/v1beta/models/gemini-2.0-flash:generateContent?key=${apiKey}`,
+      {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          contents: [{ parts: [{ text: prompt }] }],
+          generationConfig: { temperature: 0.7, maxOutputTokens: 1200 }
+        })
+      }
+    );
+
+    const data = await response.json();
+
+    if (!response.ok) {
+      const msg = data.error?.message || `API 錯誤 ${response.status}`;
+      throw new Error(msg);
+    }
+
+    const raw = data.candidates?.[0]?.content?.parts?.[0]?.text || '';
+    let analysis;
+    try {
+      const cleaned = raw.replace(/```json|```/g, '').trim();
+      analysis = JSON.parse(cleaned);
+    } catch {
+      showRawResult(ticker, raw);
+      return;
+    }
+
+    showResult(analysis);
+
+  } catch (err) {
+    errorBox.textContent = '❌ ' + (err.message || '發生錯誤，請確認 API Key 是否正確');
+    errorBox.className = 'error-box show';
+  } finally {
+    document.getElementById('loadingBox').className = 'loading';
+    btn.disabled = false;
+    btn.textContent = '⚡ 開始 AI 分析';
+  }
+}
+
+function getScoreClass(s) {
+  return s >= 70 ? 'high' : s >= 45 ? 'mid' : 'low';
+}
+
+function getSignalClass(signal) {
+  const s = (signal || '').toUpperCase();
+  return s === 'BUY' ? 'signal-buy' : s === 'SELL' ? 'signal-sell' : 'signal-hold';
+}
+
+function getSignalText(signal) {
+  const s = (signal || '').toUpperCase();
+  return s === 'BUY' ? '▲ 買入' : s === 'SELL' ? '▼ 賣出' : '◆ 持有';
+}
+
+function showResult(a) {
+  const resultBox = document.getElementById('resultBox');
+  const catalysts = (a.catalysts || []).map(c => `<div class="pro-item">${c}</div>`).join('');
+  const risks = (a.risks || []).map(r => `<div class="con-item">${r}</div>`).join('');
+
+  resultBox.innerHTML = `
+    <div class="result-header">
+      <div class="ticker-display">
+        <div class="ticker-symbol">${a.ticker || ''}</div>
+        <div style="color:var(--muted); font-size:13px;">${a.company || ''}</div>
+      </div>
+      <div class="signal-badge ${getSignalClass(a.signal)}">${getSignalText(a.signal)}</div>
+    </div>
+
+    <div class="scores-grid">
+      <div class="score-card">
+        <div class="score-label">綜合評分</div>
+        <div class="score-value ${getScoreClass(a.overall_score)}">${a.overall_score ?? '—'}</div>
+      </div>
+      <div class="score-card">
+        <div class="score-label">基本面</div>
+        <div class="score-value ${getScoreClass(a.fundamental_score)}">${a.fundamental_score ?? '—'}</div>
+      </div>
+      <div class="score-card">
+        <div class="score-label">技術面</div>
+        <div class="score-value ${getScoreClass(a.technical_score)}">${a.technical_score ?? '—'}</div>
+      </div>
+      <div class="score-card">
+        <div class="score-label">風險指數</div>
+        <div class="score-value ${getScoreClass(a.risk_score)}">${a.risk_score ?? '—'}</div>
+      </div>
+    </div>
+
+    <div class="section-card" style="margin-bottom:16px;">
+      <div class="section-title">AI 總結</div>
+      <div class="section-content">${a.summary || ''}</div>
+      ${a.target_price ? `<div style="margin-top:10px; font-size:12px; color:var(--muted);">目標價：<span style="color:var(--accent2)">${a.target_price}</span>　投資週期：<span style="color:var(--accent2)">${a.timeframe || '—'}</span></div>` : ''}
+    </div>
+
+    <div class="analysis-grid">
+      <div class="section-card">
+        <div class="section-title">基本面分析</div>
+        <div class="section-content">${a.fundamentals || ''}</div>
+      </div>
+      <div class="section-card">
+        <div class="section-title">技術面分析</div>
+        <div class="section-content">${a.technicals || ''}</div>
+      </div>
+      <div class="section-card">
+        <div class="section-title">利多催化劑</div>
+        <div class="pro-con-list">${catalysts}</div>
+      </div>
+      <div class="section-card">
+        <div class="section-title">主要風險</div>
+        <div class="pro-con-list">${risks}</div>
+      </div>
+    </div>
+
+    <div style="font-size:11px; color:var(--muted); text-align:center; margin-top:8px; line-height:1.7;">
+      ⚠️ 本分析基於 AI 訓練知識，非即時市場數據，僅供參考，不構成投資建議。
+    </div>
+  `;
+
+  resultBox.className = 'result show';
+  resultBox.scrollIntoView({ behavior: 'smooth', block: 'start' });
+}
+
+function showRawResult(ticker, raw) {
+  const resultBox = document.getElementById('resultBox');
+  resultBox.innerHTML = `
+    <div class="result-header"><div class="ticker-symbol">${ticker}</div></div>
+    <div class="section-card">
+      <div class="section-title">AI 分析結果</div>
+      <div class="raw-analysis">${raw}</div>
+    </div>
+  `;
+  resultBox.className = 'result show';
+  document.getElementById('loadingBox').className = 'loading';
+  document.getElementById('analyzeBtn').disabled = false;
+  document.getElementById('analyzeBtn').textContent = '⚡ 開始 AI 分析';
+  resultBox.scrollIntoView({ behavior: 'smooth' });
+}
+
+document.addEventListener('DOMContentLoaded', () => {
+  document.getElementById('ticker').addEventListener('keydown', e => {
+    if (e.key === 'Enter') analyze();
+  });
+});
+</script>
+</body>
+</html>
